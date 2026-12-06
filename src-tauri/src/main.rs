@@ -71,7 +71,51 @@ struct StealthHeadsetStatus {
     output_available: bool,
     microphone_available: bool,
     media_device_available: bool,
+    battery_percentage: Option<u8>,
+    charging: Option<bool>,
+    telemetry_age_seconds: Option<u64>,
     devices: Vec<serde_json::Value>,
+}
+
+#[cfg(target_os = "windows")]
+fn read_stealth_battery_from_swarm_logs() -> (Option<u8>, Option<bool>, Option<u64>) {
+    let Some(app_data) = std::env::var_os("APPDATA") else { return (None, None, None); };
+    let log_dir = PathBuf::from(app_data)
+        .join("Turtle Beach").join("Swarm II").join("Log").join("MOSIT");
+    let Ok(entries) = fs::read_dir(log_dir) else { return (None, None, None); };
+    let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("txt")) != Some(true) {
+            continue;
+        }
+        let Ok(metadata) = entry.metadata() else { continue; };
+        let Ok(modified) = metadata.modified() else { continue; };
+        if newest.as_ref().map(|(time, _)| modified > *time).unwrap_or(true) {
+            newest = Some((modified, path));
+        }
+    }
+    let Some((modified, path)) = newest else { return (None, None, None); };
+    let age = std::time::SystemTime::now().duration_since(modified).ok().map(|value| value.as_secs());
+    let Some(age_seconds) = age else { return (None, None, None); };
+    // Swarm II writes a GSI snapshot roughly every 15 seconds. Never present
+    // an old log value as live telemetry if Swarm II has stopped updating it.
+    if age_seconds > 90 { return (None, None, Some(age_seconds)); }
+    let Ok(contents) = fs::read_to_string(path) else { return (None, None, Some(age_seconds)); };
+    for line in contents.lines().rev() {
+        let Some(position) = line.find("GetResource result: GSI ") else { continue; };
+        let json = line[position + "GetResource result: GSI ".len()..].trim();
+        let Ok(payload) = serde_json::from_str::<serde_json::Value>(json) else { continue; };
+        let Some(kvp) = payload.get("KVP") else { continue; };
+        let battery = kvp.get("240").and_then(|value| value.as_str())
+            .and_then(|value| value.parse::<u8>().ok()).filter(|value| *value <= 100);
+        let charging = kvp.get("250").and_then(|value| value.as_str())
+            .and_then(|value| match value { "0" => Some(false), "1" => Some(true), _ => None });
+        if battery.is_some() {
+            return (battery, charging, Some(age_seconds));
+        }
+    }
+    (None, None, Some(age_seconds))
 }
 
 #[tauri::command]
@@ -105,6 +149,7 @@ async fn detect_stealth_headset() -> Result<StealthHeadsetStatus, String> {
             });
             let name = devices.first().and_then(|device| device.get("FriendlyName"))
                 .and_then(|value| value.as_str()).map(str::to_string);
+            let (battery_percentage, charging, telemetry_age_seconds) = read_stealth_battery_from_swarm_logs();
             Ok(StealthHeadsetStatus {
                 detected: !devices.is_empty(),
                 name,
@@ -115,6 +160,9 @@ async fn detect_stealth_headset() -> Result<StealthHeadsetStatus, String> {
                     device.get("FriendlyName").and_then(|value| value.as_str())
                         .map(|value| value.starts_with("Microphone (")).unwrap_or(false)),
                 media_device_available: has_class("MEDIA"),
+                battery_percentage,
+                charging,
+                telemetry_age_seconds,
                 devices,
             })
         }
@@ -122,7 +170,8 @@ async fn detect_stealth_headset() -> Result<StealthHeadsetStatus, String> {
         {
             Ok(StealthHeadsetStatus {
                 detected: false, name: None, output_available: false,
-                microphone_available: false, media_device_available: false, devices: Vec::new()
+                microphone_available: false, media_device_available: false,
+                battery_percentage: None, charging: None, telemetry_age_seconds: None, devices: Vec::new()
             })
         }
     })
