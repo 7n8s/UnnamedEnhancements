@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { AudioLines, Battery, Bluetooth, Check, Headphones, Mic, Music2, RotateCcw, Save, SlidersHorizontal, Volume2, Waves } from "lucide-react";
 
 type Preset = "Bass Cannon" | "Cloud Nine" | "Competitive" | "Custom";
+type HeadsetStatus = { detected: boolean; name: string | null; outputAvailable: boolean; microphoneAvailable: boolean; mediaDeviceAvailable: boolean; devices: Array<{ Status?: string; Class?: string; FriendlyName?: string; InstanceId?: string }> };
 const bands = ["32 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"];
 const presets: Record<Exclude<Preset, "Custom">, number[]> = {
   "Bass Cannon": [7, 8, 6, 4, 2, 0, 1, 2, 2, 1],
@@ -39,9 +41,26 @@ export default function HeadsetWorkspace() {
   const [micMonitoring, setMicMonitoring] = useState(false);
   const [micLevel, setMicLevel] = useState(50);
   const [showNotice, setShowNotice] = useState(true);
+  const [deviceStatus, setDeviceStatus] = useState<HeadsetStatus | null>(null);
+  const [detectionError, setDetectionError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(true);
   const avg = useMemo(() => Math.round(eq.reduce((a, b) => a + b, 0) / eq.length * 10) / 10, [eq]);
 
   useEffect(() => { localStorage.setItem("unnamed-stealth600x-eq", JSON.stringify(eq)); }, [eq]);
+  useEffect(() => {
+    let active = true;
+    const scan = async () => {
+      try {
+        const result = await invoke<HeadsetStatus>("detect_stealth_headset");
+        if (active) { setDeviceStatus(result); setDetectionError(null); }
+      } catch (error) {
+        if (active) setDetectionError(String(error).replace(/^Error:\\s*/, ""));
+      } finally { if (active) setScanning(false); }
+    };
+    void scan();
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void scan(); }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
   const applyPreset = (name: Exclude<Preset, "Custom">) => { setPreset(name); setEq([...presets[name]]); setSaved(false); };
   const updateBand = (index: number, value: number) => { setEq(current => current.map((item, i) => i === index ? value : item)); setPreset("Custom"); setSaved(false); };
 
@@ -85,7 +104,7 @@ export default function HeadsetWorkspace() {
       @media(max-width:900px){.stealth-hero{grid-template-columns:1fr}.stealth-hero-art{max-height:180px}.stealth-stat-grid{grid-template-columns:1fr}.stealth-eq{gap:4px}.stealth-band small{font-size:8px}}
     `}</style>
     <section className="stealth-hero">
-      <div className="stealth-hero-copy"><span className="stealth-status"><i/> Headset workspace · hardware integration pending</span><span className="stealth-kicker">TURTLE BEACH · WIRELESS AUDIO</span><h2>Stealth 600X</h2><p>Your headset gets its own dedicated space inside Unnamed Enhancements. Tune a local EQ profile, keep your presets close, and manage your listening setup.</p><div className="stealth-preset-row"><button className={preset==="Bass Cannon"?"active":""} onClick={()=>applyPreset("Bass Cannon")}>Bass Cannon</button><button className={preset==="Cloud Nine"?"active":""} onClick={()=>applyPreset("Cloud Nine")}>Cloud Nine</button><button className={preset==="Competitive"?"active":""} onClick={()=>applyPreset("Competitive")}>Competitive</button></div></div>
+      <div className="stealth-hero-copy"><span className="stealth-status"><i style={{background:deviceStatus?.detected?"#53dfa1": "#a58cff",boxShadow:deviceStatus?.detected?"0 0 12px #53dfa1":"0 0 12px #a58cff"}}/> {scanning ? "Checking Windows devices…" : detectionError ? "Detection unavailable" : deviceStatus?.detected ? "Stealth 600X Gen 3 · Connected" : "Headset not detected"}</span><span className="stealth-kicker">TURTLE BEACH · WIRELESS AUDIO</span><h2>Stealth 600X</h2><p>Your headset gets its own dedicated space inside Unnamed Enhancements. Windows Plug and Play detection checks the wireless headset endpoints and refreshes automatically.</p><div className="stealth-preset-row"><button className={preset==="Bass Cannon"?"active":""} onClick={()=>applyPreset("Bass Cannon")}>Bass Cannon</button><button className={preset==="Cloud Nine"?"active":""} onClick={()=>applyPreset("Cloud Nine")}>Cloud Nine</button><button className={preset==="Competitive"?"active":""} onClick={()=>applyPreset("Competitive")}>Competitive</button></div></div>
       <div className="stealth-hero-art"><HeadsetArt/></div>
     </section>
     <div className="stealth-stat-grid">
@@ -100,10 +119,11 @@ export default function HeadsetWorkspace() {
       <div className="stealth-eq-foot"><span>−9 dB · Reduce</span><span>0 dB · Flat</span><span>+9 dB · Boost</span></div>
     </section>
     <section className="stealth-panel">
-      <div className="stealth-panel-head"><div><h3><Mic size={17} style={{verticalAlign:"-3px",marginRight:8}}/>Microphone & listening</h3><p>Local controls preview — not yet sent to the headset.</p></div><Waves size={19} color="#b8a6ff"/></div>
+      <div className="stealth-panel-head"><div><h3><Mic size={17} style={{verticalAlign:"-3px",marginRight:8}}/>Microphone & listening</h3><p>{deviceStatus?.microphoneAvailable ? "Windows microphone endpoint detected." : "Waiting for Windows microphone endpoint."} The sliders below are UI previews only.</p></div><Waves size={19} color="#b8a6ff"/></div>
       <div className="stealth-control-row"><div><label htmlFor="stealth-volume">Listening level · {volume}%</label><input id="stealth-volume" type="range" min="0" max="100" value={volume} onChange={e=>setVolume(Number(e.target.value))}/></div><Volume2 size={20}/></div>
       <div className="stealth-control-row"><div><label htmlFor="stealth-mic">Mic monitoring level · {micLevel}%</label><input id="stealth-mic" type="range" min="0" max="100" value={micLevel} onChange={e=>setMicLevel(Number(e.target.value))}/></div><button className={"stealth-preset-row "+(micMonitoring?"active":"")} onClick={()=>setMicMonitoring(v=>!v)}>{micMonitoring?"Monitoring on":"Monitoring off"}</button></div>
     </section>
-    {showNotice && <div className="stealth-note"><SlidersHorizontal size={16}/><span><strong>Honest hardware status:</strong> these controls currently save an EQ profile inside Unnamed. They do not alter live Windows audio or the Stealth 600X yet. Battery telemetry, headset DSP and microphone routing need verified Windows/device interfaces before being enabled.</span><button onClick={()=>setShowNotice(false)} aria-label="Dismiss note">×</button></div>}
+    {detectionError && <div className="stealth-note"><SlidersHorizontal size={16}/><span><strong>Detection error:</strong> {detectionError}</span></div>}
+    {showNotice && <div className="stealth-note"><SlidersHorizontal size={16}/><span><strong>Hardware status:</strong> headset and audio endpoint detection is live. EQ, volume and microphone monitoring sliders still save/display local previews; they are not yet applied to Windows audio or headset DSP. Battery telemetry is not exposed by the detected PnP interfaces.</span><button onClick={()=>setShowNotice(false)} aria-label="Dismiss note">×</button></div>}
   </div>;
 }
