@@ -31,10 +31,12 @@ const sidebarGroups: { label: string; ids: Tab[] }[] = [
 ];
 const keyboardSidebarGroups: { label: string; ids: Tab[] }[] = [
   { label: "Keyboard", ids: ["overview", "lighting"] },
+  { label: "Audio", ids: ["headset"] },
   { label: "Tools", ids: ["help"] },
 ];
 const dpiOnlySidebarGroups: { label: string; ids: Tab[] }[] = [
   { label: "Mouse", ids: ["overview", "performance"] },
+  { label: "Audio", ids: ["headset"] },
   { label: "Support", ids: ["help"] },
 ];
 const buttonLabel = (button: string) => ({ "Button 1": "Left click", "Button 2": "Right click", "Button 3": "Wheel click", "Button 4": "Side button 1", "Button 5": "Side button 2", "Button 6": "DPI button" }[button] || button);
