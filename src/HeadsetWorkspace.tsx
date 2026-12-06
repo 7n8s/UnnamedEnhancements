@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { AudioLines, Battery, Bluetooth, Check, Headphones, Mic, Music2, RotateCcw, Save, SlidersHorizontal, Volume2, Waves } from "lucide-react";
 
 type Preset = "Bass Cannon" | "Cloud Nine" | "Competitive" | "Custom";
-type HeadsetStatus = { detected: boolean; name: string | null; outputAvailable: boolean; microphoneAvailable: boolean; mediaDeviceAvailable: boolean; devices: Array<{ Status?: string; Class?: string; FriendlyName?: string; InstanceId?: string }> };
+type HeadsetStatus = { detected: boolean; name: string | null; outputAvailable: boolean; microphoneAvailable: boolean; mediaDeviceAvailable: boolean; batteryPercentage: number | null; charging: boolean | null; telemetryAgeSeconds: number | null; devices: Array<{ Status?: string; Class?: string; FriendlyName?: string; InstanceId?: string }> };
 const bands = ["32 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"];
 const presets: Record<Exclude<Preset, "Custom">, number[]> = {
   "Bass Cannon": [7, 8, 6, 4, 2, 0, 1, 2, 2, 1],
@@ -108,7 +108,7 @@ export default function HeadsetWorkspace() {
       <div className="stealth-hero-art"><HeadsetArt/></div>
     </section>
     <div className="stealth-stat-grid">
-      <article className="stealth-stat"><span className="stealth-icon"><Battery size={19}/></span><div><small>BATTERY</small><strong>Not exposed by current app integration</strong></div></article>
+      <article className="stealth-stat"><span className="stealth-icon"><Battery size={19}/></span><div><small>BATTERY</small><strong>{deviceStatus?.batteryPercentage != null ? `${deviceStatus.batteryPercentage}% · ${deviceStatus.charging === true ? "Charging" : deviceStatus.charging === false ? "Not charging" : "Charge state unavailable"}` : deviceStatus?.telemetryAgeSeconds != null ? "Swarm II telemetry is stale" : "Open Swarm II for live battery"}</strong></div></article>
       <article className="stealth-stat"><span className="stealth-icon"><Bluetooth size={19}/></span><div><small>CONNECTION</small><strong>Check Windows Bluetooth / USB receiver</strong></div></article>
       <article className="stealth-stat"><span className="stealth-icon"><Volume2 size={19}/></span><div><small>OUTPUT</small><strong>{volume}% · UI preview</strong></div></article>
     </div>
@@ -124,6 +124,6 @@ export default function HeadsetWorkspace() {
       <div className="stealth-control-row"><div><label htmlFor="stealth-mic">Mic monitoring level · {micLevel}%</label><input id="stealth-mic" type="range" min="0" max="100" value={micLevel} onChange={e=>setMicLevel(Number(e.target.value))}/></div><button className={"stealth-preset-row "+(micMonitoring?"active":"")} onClick={()=>setMicMonitoring(v=>!v)}>{micMonitoring?"Monitoring on":"Monitoring off"}</button></div>
     </section>
     {detectionError && <div className="stealth-note"><SlidersHorizontal size={16}/><span><strong>Detection error:</strong> {detectionError}</span></div>}
-    {showNotice && <div className="stealth-note"><SlidersHorizontal size={16}/><span><strong>Hardware status:</strong> headset and audio endpoint detection is live. EQ, volume and microphone monitoring sliders still save/display local previews; they are not yet applied to Windows audio or headset DSP. Battery telemetry is not exposed by the detected PnP interfaces.</span><button onClick={()=>setShowNotice(false)} aria-label="Dismiss note">×</button></div>}
+    {showNotice && <div className="stealth-note"><SlidersHorizontal size={16}/><span><strong>Hardware status:</strong> headset and audio endpoint detection is live. Battery percentage and charging state are read from Swarm II's live MOSIT GSI telemetry (refreshed while Swarm II is running); stale readings are hidden. EQ, volume and microphone monitoring sliders still save/display local previews and are not yet applied to Windows audio or headset DSP.</span><button onClick={()=>setShowNotice(false)} aria-label="Dismiss note">×</button></div>}
   </div>;
 }
