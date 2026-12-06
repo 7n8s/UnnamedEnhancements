@@ -1,11 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import MouseArtwork from "./MouseArtwork";
-import { ArrowDownToLine, ArrowRight, Battery, BatteryCharging, Check, ChevronRight, CircleHelp, Gauge, Gamepad2, Keyboard, Lightbulb, Mouse, Palette, Play, Plus, RefreshCw, Settings, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, Battery, BatteryCharging, Check, ChevronRight, CircleHelp, Gauge, Gamepad2, Headphones, Keyboard, Lightbulb, Mouse, Palette, Play, Plus, RefreshCw, Settings, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Upload, X } from "lucide-react";
+import HeadsetWorkspace from "./HeadsetWorkspace";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 type DetectedDevice = { id: string; name: string; manufacturer: string | null; vid: string | null; pid: string | null; connection: string; connected: boolean; deviceKind: "mouse" | "keyboard" };
 type X1BatteryStatus = { percentage: number | null; charging: boolean };
-type Tab = "overview" | "lighting" | "buttons" | "performance" | "profiles" | "tester" | "help" | "settings";
+type Tab = "overview" | "lighting" | "buttons" | "performance" | "profiles" | "tester" | "help" | "headset" | "settings";
 type BackgroundMode = "default" | "solid" | "gradient" | "image" | "nowPlaying";
 type ImageFit = "cover" | "contain" | "stretch";
 type GlassMode = "regular" | "clear";
@@ -20,18 +21,22 @@ const tabs: { id: Tab; label: string; icon: typeof Mouse; description: string }[
   { id: "profiles", label: "Profiles", icon: Gamepad2, description: "A setup for every part of your day." },
   { id: "tester", label: "Mouse tester", icon: SlidersHorizontal, description: "A simple space to check your inputs." },
   { id: "help", label: "Help & diagnostics", icon: CircleHelp, description: "A little guidance when you need it." },
+  { id: "headset", label: "Stealth 600X", icon: Headphones, description: "Your headset, audio and microphone workspace." },
   { id: "settings", label: "Appearance", icon: Settings, description: "Make this space feel like yours." },
 ];
 const sidebarGroups: { label: string; ids: Tab[] }[] = [
   { label: "Workspace", ids: ["overview", "buttons", "performance", "profiles"] },
+  { label: "Audio", ids: ["headset"] },
   { label: "Tools", ids: ["tester", "help"] },
 ];
 const keyboardSidebarGroups: { label: string; ids: Tab[] }[] = [
   { label: "Keyboard", ids: ["overview", "lighting"] },
+  { label: "Audio", ids: ["headset"] },
   { label: "Tools", ids: ["help"] },
 ];
 const dpiOnlySidebarGroups: { label: string; ids: Tab[] }[] = [
   { label: "Mouse", ids: ["overview", "performance"] },
+  { label: "Audio", ids: ["headset"] },
   { label: "Support", ids: ["help"] },
 ];
 const buttonLabel = (button: string) => ({ "Button 1": "Left click", "Button 2": "Right click", "Button 3": "Wheel click", "Button 4": "Side button 1", "Button 5": "Side button 2", "Button 6": "DPI button" }[button] || button);
@@ -570,6 +575,7 @@ export default function App() {
         <header className="topbar"><div><span className="eyebrow">{tab === "overview" ? "DEVICE COMMAND CENTER" : "CONTROL MODULE"}</span><h1>{tab === "overview" ? (isApex3Tkl ? "Light up your setup." : "Dial in your setup.") : currentTab.label}</h1><p>{tab === "overview" ? `${greeting}${userName.trim() ? `, ${userName.trim()}` : ""}. ${isApex3Tkl ? "Your keyboard and lighting controls are ready." : isDexpGsCrush ? "Your GS Crush DPI control is ready." : "Your hardware, profiles and shortcuts are ready."}` : currentTab.description}</p></div>{!isApex3Tkl && !isDexpGsCrush && <label className="active-profile"><Gamepad2 size={17}/><span><small>ACTIVE PROFILE</small><select aria-label="Active profile" value={activeProfile?.id || ""} onChange={e => setProfile(e.target.value)}>{profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></span></label>}</header>
         {error && <div className="error-banner" role="alert"><CircleHelp size={18}/><p>{error}</p><button aria-label="Dismiss error" onClick={() => setError(null)}><X size={16}/></button></div>}
         <div className="channel-content" key={tab}>
+        {tab === "headset" && <HeadsetWorkspace />}
         {tab === "overview" && <>
           <section className="device-hero panel">
             <div className="device-hero-copy"><span className="status-pill"><i className={"device-dot "+(connected ? "online" : "")}/>{loading ? "Looking for your device" : connected ? "Connected and ready" : "Waiting for a device"}</span><span className="hero-eyebrow">{isApex3Tkl ? "YOUR KEYBOARD" : "YOUR DAILY DRIVER"}</span><h2>{mouse?.name || "A good setup starts here."}</h2><p>{connected ? connectionLabel : "Connect your device with its USB cable or receiver, then scan to get started."}</p>

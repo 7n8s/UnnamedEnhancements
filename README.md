@@ -14,6 +14,7 @@ Download **UnnamedEnhancements.exe** from [Releases](https://github.com/7n8s/Unn
 - SteelSeries Apex 3 TKL White detection with a dedicated eight-zone RGB studio, brightness control, and rainbow wave.
 - SmartBuy RUSH Avatar SBM-724G-W detection (`1BF8:0F99`) with dedicated artwork and side-button shortcuts.
 - Local profiles with manual switching, import, and export.
+- Dedicated Turtle Beach Stealth 600X workspace with headset artwork, 10-band EQ presets (Bass Cannon, Cloud Nine, Competitive), and local EQ profile storage. This is currently a UI/profile preview; live audio processing, battery telemetry, and headset hardware controls are not claimed until verified.
 - Mouse input tester and read-only HID diagnostics.
 - Optional Serx assistant using a local Ollama installation.
 - Custom colours, layered liquid glass, high-quality images/GIFs, scaling, spacing, and reduced motion.

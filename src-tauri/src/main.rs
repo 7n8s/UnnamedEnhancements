@@ -63,6 +63,122 @@ async fn detect_devices(show_hidden: bool) -> Result<Vec<DetectedDevice>, String
     .map_err(|error| format!("The device scan worker stopped unexpectedly: {error}"))?
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StealthHeadsetStatus {
+    detected: bool,
+    name: Option<String>,
+    output_available: bool,
+    microphone_available: bool,
+    media_device_available: bool,
+    battery_percentage: Option<u8>,
+    charging: Option<bool>,
+    telemetry_age_seconds: Option<u64>,
+    devices: Vec<serde_json::Value>,
+}
+
+#[cfg(target_os = "windows")]
+fn read_stealth_battery_from_swarm_logs() -> (Option<u8>, Option<bool>, Option<u64>) {
+    let Some(app_data) = std::env::var_os("APPDATA") else { return (None, None, None); };
+    let log_dir = PathBuf::from(app_data)
+        .join("Turtle Beach").join("Swarm II").join("Log").join("MOSIT");
+    let Ok(entries) = fs::read_dir(log_dir) else { return (None, None, None); };
+    let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("txt")) != Some(true) {
+            continue;
+        }
+        let Ok(metadata) = entry.metadata() else { continue; };
+        let Ok(modified) = metadata.modified() else { continue; };
+        if newest.as_ref().map(|(time, _)| modified > *time).unwrap_or(true) {
+            newest = Some((modified, path));
+        }
+    }
+    let Some((modified, path)) = newest else { return (None, None, None); };
+    let age = std::time::SystemTime::now().duration_since(modified).ok().map(|value| value.as_secs());
+    let Some(age_seconds) = age else { return (None, None, None); };
+    // Swarm II writes a GSI snapshot roughly every 15 seconds. Never present
+    // an old log value as live telemetry if Swarm II has stopped updating it.
+    if age_seconds > 90 { return (None, None, Some(age_seconds)); }
+    let Ok(contents) = fs::read_to_string(path) else { return (None, None, Some(age_seconds)); };
+    for line in contents.lines().rev() {
+        let Some(position) = line.find("GetResource result: GSI ") else { continue; };
+        let json = line[position + "GetResource result: GSI ".len()..].trim();
+        let Ok(payload) = serde_json::from_str::<serde_json::Value>(json) else { continue; };
+        let Some(kvp) = payload.get("KVP") else { continue; };
+        let battery = kvp.get("240").and_then(|value| value.as_str())
+            .and_then(|value| value.parse::<u8>().ok()).filter(|value| *value <= 100);
+        let charging = kvp.get("250").and_then(|value| value.as_str())
+            .and_then(|value| match value { "0" => Some(false), "1" => Some(true), _ => None });
+        if battery.is_some() {
+            return (battery, charging, Some(age_seconds));
+        }
+    }
+    (None, None, Some(age_seconds))
+}
+
+#[tauri::command]
+async fn detect_stealth_headset() -> Result<StealthHeadsetStatus, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        #[cfg(target_os = "windows")]
+        {
+            let script = "$ErrorActionPreference='Stop'; Get-PnpDevice -PresentOnly | Where-Object { $_.FriendlyName -like '*Stealth 600X Gen 3*' } | Select-Object Status,Class,FriendlyName,InstanceId | ConvertTo-Json -Compress";
+            let output = silent_windows_command("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                .output()
+                .map_err(|error| format!("Could not query Windows Plug and Play devices: {error}"))?;
+            if !output.status.success() {
+                return Err(format!("Windows device query failed: {}", String::from_utf8_lossy(&output.stderr).trim()));
+            }
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let trimmed = stdout.trim();
+            let devices: Vec<serde_json::Value> = if trimmed.is_empty() {
+                Vec::new()
+            } else {
+                let parsed: serde_json::Value = serde_json::from_str(trimmed)
+                    .map_err(|error| format!("Could not parse Windows device results: {error}"))?;
+                match parsed {
+                    serde_json::Value::Array(items) => items,
+                    item => vec![item],
+                }
+            };
+            let has_class = |class_name: &str| devices.iter().any(|device| {
+                device.get("Class").and_then(|value| value.as_str())
+                    .map(|value| value.eq_ignore_ascii_case(class_name)).unwrap_or(false)
+            });
+            let name = devices.first().and_then(|device| device.get("FriendlyName"))
+                .and_then(|value| value.as_str()).map(str::to_string);
+            let (battery_percentage, charging, telemetry_age_seconds) = read_stealth_battery_from_swarm_logs();
+            Ok(StealthHeadsetStatus {
+                detected: !devices.is_empty(),
+                name,
+                output_available: has_class("AudioEndpoint") && devices.iter().any(|device|
+                    device.get("FriendlyName").and_then(|value| value.as_str())
+                        .map(|value| value.starts_with("Speakers (")).unwrap_or(false)),
+                microphone_available: has_class("AudioEndpoint") && devices.iter().any(|device|
+                    device.get("FriendlyName").and_then(|value| value.as_str())
+                        .map(|value| value.starts_with("Microphone (")).unwrap_or(false)),
+                media_device_available: has_class("MEDIA"),
+                battery_percentage,
+                charging,
+                telemetry_age_seconds,
+                devices,
+            })
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            Ok(StealthHeadsetStatus {
+                detected: false, name: None, output_available: false,
+                microphone_available: false, media_device_available: false,
+                battery_percentage: None, charging: None, telemetry_age_seconds: None, devices: Vec::new()
+            })
+        }
+    })
+    .await
+    .map_err(|error| format!("The headset detection worker stopped unexpectedly: {error}"))?
+}
+
 #[tauri::command]
 async fn get_now_playing_artwork() -> Result<Option<media::NowPlayingArtwork>, String> {
     // Windows media sessions can briefly wait on a player process. Do that
@@ -756,7 +872,7 @@ fn main() {
     tauri::Builder::default()
         .manage(TrayState { minimize_to_tray: AtomicBool::new(false) })
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![detect_devices, get_now_playing_artwork, set_apex_rgb, set_apex_rainbow, inspect_dpi_hardware, get_x1_battery, get_dpi, set_dpi, set_minimize_to_tray, get_start_with_windows, set_start_with_windows, test_button_action, apply_button_mappings, download_latest_app])
+        .invoke_handler(tauri::generate_handler![detect_devices, detect_stealth_headset, get_now_playing_artwork, set_apex_rgb, set_apex_rainbow, inspect_dpi_hardware, get_x1_battery, get_dpi, set_dpi, set_minimize_to_tray, get_start_with_windows, set_start_with_windows, test_button_action, apply_button_mappings, download_latest_app])
         .on_tray_icon_event(|tray, event| match event {
             TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
                 if let Some(window) = tray.app_handle().get_webview_window("main") {
