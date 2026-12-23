@@ -272,6 +272,19 @@ export default function App() {
     }
   }, [devices, selectedDeviceId]);
   useEffect(() => {
+    if (!isX11SE || !connected || mouse?.vid !== "0x1d57" || mouse?.pid !== "0x2125") return;
+    let cancelled = false;
+    void invoke<number | null>("get_dpi", { vid: mouse.vid, pid: mouse.pid }).then(value => {
+      if (!cancelled && value !== null) {
+        setDpi(value);
+        setDpiStatus("Read from your X11SE");
+      }
+    }).catch(reason => {
+      if (!cancelled) setDpiStatus("Connect by USB-C to read hardware DPI");
+    });
+    return () => { cancelled = true; };
+  }, [isX11SE, connected, mouse?.id, mouse?.vid, mouse?.pid]);
+  useEffect(() => {
     if (isApex3Tkl && !["overview", "lighting", "help", "settings"].includes(tab)) setTab("overview");
     if (isDexpGsCrush && !["overview", "performance", "help", "settings"].includes(tab)) setTab("overview");
   }, [isApex3Tkl, isDexpGsCrush, tab]);
