@@ -474,6 +474,14 @@ fn apply_known_mouse_identity(mouse: &mut DetectedDevice) {
         } else {
             "USB-C (wired)".to_string()
         };
+    } else if mouse.vid.as_deref() == Some("0x1d57")
+        && mouse.pid.as_deref() == Some("0x2125")
+    {
+        // Attack Shark family-B X11SE wired configuration PID, confirmed in
+        // the vendor's model table (MS10 / model code 0x07).
+        mouse.name = "ATTACK SHARK X11SE".to_string();
+        mouse.manufacturer = Some("ATTACK SHARK".to_string());
+        mouse.connection = "USB-C (wired)".to_string();
     } else if mouse.vid.as_deref() == Some("0x1bf8")
         && mouse.pid.as_deref() == Some("0x0f99")
     {
