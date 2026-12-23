@@ -1,11 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import MouseArtwork from "./MouseArtwork";
-import { ArrowDownToLine, ArrowRight, Battery, BatteryCharging, Check, ChevronRight, CircleHelp, Gauge, Gamepad2, Keyboard, Lightbulb, Mouse, Palette, Play, Plus, RefreshCw, Settings, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, Battery, BatteryCharging, Check, ChevronRight, CircleHelp, Gauge, Gamepad2, Headphones, Keyboard, Lightbulb, Mouse, Palette, Play, Plus, RefreshCw, Settings, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Upload, X } from "lucide-react";
+import HeadsetWorkspace from "./HeadsetWorkspace";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 type DetectedDevice = { id: string; name: string; manufacturer: string | null; vid: string | null; pid: string | null; connection: string; connected: boolean; deviceKind: "mouse" | "keyboard" };
 type X1BatteryStatus = { percentage: number | null; charging: boolean };
-type Tab = "overview" | "lighting" | "buttons" | "performance" | "profiles" | "tester" | "help" | "settings";
+type Tab = "overview" | "lighting" | "buttons" | "performance" | "profiles" | "tester" | "help" | "headset" | "settings";
 type BackgroundMode = "default" | "solid" | "gradient" | "image" | "nowPlaying";
 type ImageFit = "cover" | "contain" | "stretch";
 type GlassMode = "regular" | "clear";
@@ -20,18 +21,22 @@ const tabs: { id: Tab; label: string; icon: typeof Mouse; description: string }[
   { id: "profiles", label: "Profiles", icon: Gamepad2, description: "A setup for every part of your day." },
   { id: "tester", label: "Mouse tester", icon: SlidersHorizontal, description: "A simple space to check your inputs." },
   { id: "help", label: "Help & diagnostics", icon: CircleHelp, description: "A little guidance when you need it." },
+  { id: "headset", label: "Stealth 600X", icon: Headphones, description: "Your headset, audio and microphone workspace." },
   { id: "settings", label: "Appearance", icon: Settings, description: "Make this space feel like yours." },
 ];
 const sidebarGroups: { label: string; ids: Tab[] }[] = [
   { label: "Workspace", ids: ["overview", "buttons", "performance", "profiles"] },
+  { label: "Audio", ids: ["headset"] },
   { label: "Tools", ids: ["tester", "help"] },
 ];
 const keyboardSidebarGroups: { label: string; ids: Tab[] }[] = [
   { label: "Keyboard", ids: ["overview", "lighting"] },
+  { label: "Audio", ids: ["headset"] },
   { label: "Tools", ids: ["help"] },
 ];
 const dpiOnlySidebarGroups: { label: string; ids: Tab[] }[] = [
   { label: "Mouse", ids: ["overview", "performance"] },
+  { label: "Audio", ids: ["headset"] },
   { label: "Support", ids: ["help"] },
 ];
 const buttonLabel = (button: string) => ({ "Button 1": "Left click", "Button 2": "Right click", "Button 3": "Wheel click", "Button 4": "Side button 1", "Button 5": "Side button 2", "Button 6": "DPI button" }[button] || button);
@@ -232,18 +237,19 @@ export default function App() {
   const isHyperXHaste2 = mouse?.name.includes("Pulsefire Haste 2 Wireless") ?? false;
   const isSmartBuyAvatar = mouse?.name.includes("SmartBuy RUSH Avatar") ?? false;
   const isX1 = mouse?.name.includes("Attack Shark X1") ?? false;
+  const isX11SE = /Attack Shark X11SE/i.test(mouse?.name || "");
   const isDexpGsCrush = mouse?.name.includes("DEXP GS Crush") ?? false;
   const deviceButtons = isG305 || isModelO || isHyperXHaste2 ? [...buttonNames, "Button 6"] : buttonNames;
-  const deviceImage = isApex3Tkl ? "/assets/steelseries/apex-3-tkl-white-cutout.png" : isHyperXHaste2 ? "/assets/hyperx/pulsefire-haste-2-wireless-top.png" : isSmartBuyAvatar ? "/assets/smartbuy/rush-avatar-sbm-724g-w-top.png" : isG305 ? "/assets/logitech/g305-top.png" : isModelO ? "/assets/glorious/model-o-wired-top.png" : isDeathAdder ? "/assets/razer/deathadder-essential-top-v2.png" : isCobra ? "/assets/razer/razer-cobra-top.png" : isDexpGsCrush ? "/assets/dexp/gs-crush-black-top.png" : "/assets/x1/attack-shark-x1-top.png";
-  const deviceClass = isApex3Tkl ? "device-apex" : isHyperXHaste2 ? "device-hyperx" : isSmartBuyAvatar ? "device-smartbuy" : isDeathAdder || isCobra ? "device-deathadder" : isDexpGsCrush ? "device-dexp" : isX1 ? "device-x1" : isG305 ? "device-g305" : isModelO ? "device-model-o" : "device-generic";
+  const deviceImage = isApex3Tkl ? "/assets/steelseries/apex-3-tkl-white-cutout.png" : isX11SE ? "/assets/attack-shark/x11se-top.svg" : isHyperXHaste2 ? "/assets/hyperx/pulsefire-haste-2-wireless-top.png" : isSmartBuyAvatar ? "/assets/smartbuy/rush-avatar-sbm-724g-w-top.png" : isG305 ? "/assets/logitech/g305-top.png" : isModelO ? "/assets/glorious/model-o-wired-top.png" : isDeathAdder ? "/assets/razer/deathadder-essential-top-v2.png" : isCobra ? "/assets/razer/razer-cobra-top.png" : isDexpGsCrush ? "/assets/dexp/gs-crush-black-top.png" : "/assets/x1/attack-shark-x1-top.png";
+  const deviceClass = isApex3Tkl ? "device-apex" : isX11SE ? "device-x11se" : isHyperXHaste2 ? "device-hyperx" : isSmartBuyAvatar ? "device-smartbuy" : isDeathAdder || isCobra ? "device-deathadder" : isDexpGsCrush ? "device-dexp" : isX1 ? "device-x1" : isG305 ? "device-g305" : isModelO ? "device-model-o" : "device-generic";
   const sideButtonView = (isX1 || isDexpGsCrush || isHyperXHaste2) && (selectedButton === "Button 4" || selectedButton === "Button 5");
   const buttonMapImage = sideButtonView ? (isHyperXHaste2 ? "/assets/hyperx/pulsefire-haste-2-wireless-side.png" : isDexpGsCrush ? "/assets/dexp/gs-crush-black-side.png" : "/assets/x1/attack-shark-x1-side.png") : deviceImage;
   const dpiMinimum = isDeathAdder || isCobra || isHyperXHaste2 ? 100 : isG305 ? 200 : 50;
-  const dpiMaximum = isHyperXHaste2 ? 26000 : isDexpGsCrush ? 22000 : isCobra ? 8500 : isDeathAdder ? 6400 : isG305 || isModelO ? 12000 : 40000;
+  const dpiMaximum = isX11SE ? 22000 : isHyperXHaste2 ? 26000 : isDexpGsCrush ? 22000 : isCobra ? 8500 : isDeathAdder ? 6400 : isG305 || isModelO ? 12000 : 40000;
   const connected = Boolean(mouse?.connected);
   const connectionLabel = mouse?.pid === "0x5032" || mouse?.pid === "0xa011" ? "USB-C (wired)" : mouse?.pid === "0x5031" || mouse?.pid === "0xa001" ? "2.4 GHz receiver" : mouse?.connection || "Not reported";
-  const canChangeDpi = connected && !isApex3Tkl && (isX1 || isDexpGsCrush || isDeathAdder || isCobra);
-  const dpiDeviceName = isCobra ? "Cobra" : isDeathAdder ? "DeathAdder" : isDexpGsCrush ? "GS Crush" : "X1";
+  const canChangeDpi = connected && !isApex3Tkl && (isX1 || isX11SE || isDexpGsCrush || isDeathAdder || isCobra);
+  const dpiDeviceName = isX11SE ? "X11SE" : isCobra ? "Cobra" : isDeathAdder ? "DeathAdder" : isDexpGsCrush ? "GS Crush" : "X1";
   const canRemap = !isDexpGsCrush && (selectedButton === "Button 4" || selectedButton === "Button 5");
   const currentTab = tabs.find(item => item.id === tab)!;
   const visibleSidebarGroups = isApex3Tkl ? keyboardSidebarGroups : isDexpGsCrush ? dpiOnlySidebarGroups : sidebarGroups;
@@ -265,6 +271,19 @@ export default function App() {
       setSelectedDeviceId((devices.find(device => device.deviceKind === "keyboard" && device.pid === "0x1622") ?? devices[0]).id);
     }
   }, [devices, selectedDeviceId]);
+  useEffect(() => {
+    if (!isX11SE || !connected || mouse?.vid !== "0x1d57" || mouse?.pid !== "0x2125") return;
+    let cancelled = false;
+    void invoke<number | null>("get_dpi", { vid: mouse.vid, pid: mouse.pid }).then(value => {
+      if (!cancelled && value !== null) {
+        setDpi(value);
+        setDpiStatus("Read from your X11SE");
+      }
+    }).catch(reason => {
+      if (!cancelled) setDpiStatus("Connect by USB-C to read hardware DPI");
+    });
+    return () => { cancelled = true; };
+  }, [isX11SE, connected, mouse?.id, mouse?.vid, mouse?.pid]);
   useEffect(() => {
     if (isApex3Tkl && !["overview", "lighting", "help", "settings"].includes(tab)) setTab("overview");
     if (isDexpGsCrush && !["overview", "performance", "help", "settings"].includes(tab)) setTab("overview");
@@ -428,7 +447,8 @@ export default function App() {
   useEffect(() => () => { if (dpiTimer.current) clearTimeout(dpiTimer.current); }, []);
   const applyDpi = (value: number) => {
     if (!canChangeDpi || value === dpi) return;
-    const next = Math.min(dpiMaximum, Math.max(dpiMinimum, Math.round(value / 50) * 50));
+    let next = Math.min(dpiMaximum, Math.max(dpiMinimum, Math.round(value / 50) * 50));
+    if (isX11SE && next > 10_000) next = Math.round(next / 100) * 100;
     setDpi(next);
     setDpiStatus("Applying…");
     setProfiles(items => items.map(item => item.id === activeProfile?.id ? { ...item, dpi: next } : item));
@@ -460,6 +480,7 @@ export default function App() {
   };
   const deviceArtwork = (device: DetectedDevice) => device.deviceKind === "keyboard"
     ? "/assets/steelseries/apex-3-tkl-white-cutout.png"
+    : /Attack Shark X11SE/i.test(device.name) ? "/assets/attack-shark/x11se-top.svg"
     : device.name.includes("Pulsefire Haste 2 Wireless") ? "/assets/hyperx/pulsefire-haste-2-wireless-top.png"
     : device.name.includes("SmartBuy RUSH Avatar") ? "/assets/smartbuy/rush-avatar-sbm-724g-w-top.png"
     : /G30[45]/i.test(device.name) ? "/assets/logitech/g305-top.png"
@@ -570,14 +591,15 @@ export default function App() {
         <header className="topbar"><div><span className="eyebrow">{tab === "overview" ? "DEVICE COMMAND CENTER" : "CONTROL MODULE"}</span><h1>{tab === "overview" ? (isApex3Tkl ? "Light up your setup." : "Dial in your setup.") : currentTab.label}</h1><p>{tab === "overview" ? `${greeting}${userName.trim() ? `, ${userName.trim()}` : ""}. ${isApex3Tkl ? "Your keyboard and lighting controls are ready." : isDexpGsCrush ? "Your GS Crush DPI control is ready." : "Your hardware, profiles and shortcuts are ready."}` : currentTab.description}</p></div>{!isApex3Tkl && !isDexpGsCrush && <label className="active-profile"><Gamepad2 size={17}/><span><small>ACTIVE PROFILE</small><select aria-label="Active profile" value={activeProfile?.id || ""} onChange={e => setProfile(e.target.value)}>{profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></span></label>}</header>
         {error && <div className="error-banner" role="alert"><CircleHelp size={18}/><p>{error}</p><button aria-label="Dismiss error" onClick={() => setError(null)}><X size={16}/></button></div>}
         <div className="channel-content" key={tab}>
+        {tab === "headset" && <HeadsetWorkspace />}
         {tab === "overview" && <>
           <section className="device-hero panel">
             <div className="device-hero-copy"><span className="status-pill"><i className={"device-dot "+(connected ? "online" : "")}/>{loading ? "Looking for your device" : connected ? "Connected and ready" : "Waiting for a device"}</span><span className="hero-eyebrow">{isApex3Tkl ? "YOUR KEYBOARD" : "YOUR DAILY DRIVER"}</span><h2>{mouse?.name || "A good setup starts here."}</h2><p>{connected ? connectionLabel : "Connect your device with its USB cable or receiver, then scan to get started."}</p>
               {isX1 && <div className={"live-battery "+(batteryCharging ? "charging" : "")} aria-live="polite"><span className="live-battery-icon">{batteryCharging ? <BatteryCharging size={21}/> : <Battery size={21}/>}<i style={{ width: `${battery ?? 0}%` }}/></span><span className="live-battery-copy"><small>{batteryCharging ? "CHARGING" : "LIVE BATTERY"}</small><strong>{battery !== null ? `${battery}%` : batteryCharging ? "Charging" : batteryLoading ? "Reading…" : "Unavailable"}</strong><em>{batteryCharging ? "USB-C connected · charging your mouse" : battery !== null ? "Reported directly by your mouse" : batteryError || "Waiting for the receiver"}</em></span><button className="icon-button" aria-label="Refresh battery reading" title="Refresh battery reading" onClick={() => void refreshBattery()} disabled={batteryLoading}><RefreshCw size={16} className={batteryLoading ? "spin" : ""}/></button></div>}
-              <div className="hero-actions"><button className="primary-button" onClick={() => changeTab(connected ? (isApex3Tkl ? "lighting" : isDexpGsCrush ? "performance" : "buttons") : "help")}>{connected ? (isApex3Tkl ? "Customise RGB" : isDexpGsCrush ? "Adjust DPI" : "Make it yours") : "Connection help"}<ArrowRight size={16}/></button><button className="secondary-button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""}/>{loading ? "Scanning…" : "Scan devices"}</button></div>
-              <div className="device-meta"><span>{isApex3Tkl ? "Native SteelSeries HID · 8-zone RGB" : isHyperXHaste2 ? "HyperX 26K sensor · 61 g · tri-mode wireless" : isDexpGsCrush ? "PixArt PAW3311 · 50–22,000 DPI · tri-mode" : isCobra ? "Native Razer HID · 100–8,500 DPI" : isDeathAdder ? "Native Razer HID · 100–6,400 DPI" : canChangeDpi ? "Native DPI control" : connected ? "Detection & side-button shortcuts" : "No device selected"}</span>{mouse?.vid && <code>{mouse.vid} / {mouse.pid}</code>}</div>
+              <div className="hero-actions"><button className="primary-button" onClick={() => changeTab(connected ? (isApex3Tkl ? "lighting" : isDexpGsCrush || isX11SE ? "performance" : "buttons") : "help")}>{connected ? (isApex3Tkl ? "Customise RGB" : isDexpGsCrush || isX11SE ? "View DPI stages" : "Make it yours") : "Connection help"}<ArrowRight size={16}/></button><button className="secondary-button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""}/>{loading ? "Scanning…" : "Scan devices"}</button></div>
+              <div className="device-meta"><span>{isApex3Tkl ? "Native SteelSeries HID · 8-zone RGB" : isX11SE ? "PixArt PAW3311 · 800–22,000 DPI · tri-mode" : isHyperXHaste2 ? "HyperX 26K sensor · 61 g · tri-mode wireless" : isDexpGsCrush ? "PixArt PAW3311 · 50–22,000 DPI · tri-mode" : isCobra ? "Native Razer HID · 100–8,500 DPI" : isDeathAdder ? "Native Razer HID · 100–6,400 DPI" : canChangeDpi ? "Native DPI control" : connected ? "Detection & side-button shortcuts" : "No device selected"}</span>{mouse?.vid && <code>{mouse.vid} / {mouse.pid}</code>}</div>
             </div>
-            <div className="hero-visual"><div className="mouse-orbit"/>{connected ? <img src={deviceImage} alt={(mouse?.name || "Device")+", top view"}/> : <Mouse className="empty-mouse" strokeWidth={.7}/>}<span>{isApex3Tkl ? "APEX LIGHTING ONLINE" : isHyperXHaste2 ? "HASTE 2 WIRELESS ONLINE" : isSmartBuyAvatar ? "RUSH AVATAR ONLINE" : isDexpGsCrush ? "GS CRUSH ONLINE" : isCobra ? "COBRA ONLINE" : isDeathAdder ? "DEATHADDER ONLINE" : connected ? "READY WHEN YOU ARE" : "YOUR NEXT SETUP"}</span></div>
+            <div className="hero-visual"><div className="mouse-orbit"/>{connected ? <img src={deviceImage} alt={(mouse?.name || "Device")+", top view"}/> : <Mouse className="empty-mouse" strokeWidth={.7}/>}<span>{isApex3Tkl ? "APEX LIGHTING ONLINE" : isX11SE ? "ATTACK SHARK X11SE ONLINE" : isHyperXHaste2 ? "HASTE 2 WIRELESS ONLINE" : isSmartBuyAvatar ? "RUSH AVATAR ONLINE" : isDexpGsCrush ? "GS CRUSH ONLINE" : isCobra ? "COBRA ONLINE" : isDeathAdder ? "DEATHADDER ONLINE" : connected ? "READY WHEN YOU ARE" : "YOUR NEXT SETUP"}</span></div>
           </section>
           {devices.length > 1 && <section className="connected-devices"><div className="section-heading"><h2>Connected devices</h2><span>Choose one to open its controls.</span></div><div className="device-deck">{devices.map(device => <button className={"device-card "+(device.id === mouse?.id ? "selected" : "")} key={device.id} onClick={() => selectDevice(device)} aria-pressed={device.id === mouse?.id}><span className="device-card-art"><img src={deviceArtwork(device)} alt=""/></span><span className="device-card-copy"><small><i className="device-dot online"/>{device.deviceKind === "keyboard" ? "KEYBOARD" : "MOUSE"}</small><strong>{device.name}</strong><em>{device.connection}</em></span><span className="device-card-action">{device.id === mouse?.id ? "Active" : "Open"}<ArrowRight size={15}/></span></button>)}</div></section>}
           <div className="section-heading"><h2>The essentials</h2><span>Less friction. More control.</span></div>
@@ -605,7 +627,7 @@ export default function App() {
         {tab === "buttons" && <>
           <section className="panel button-workspace">
             <div className="mouse-button-map"><div className="card-heading"><div><span className="eyebrow">POINT & PERSONALISE</span><h2>{mouse?.name || "Button layout"}</h2></div><span className="subtle-badge">{sideButtonView ? "Side view" : "Top view"}</span></div>
-              <div className={"mouse-map-canvas "+(isHyperXHaste2 ? "hyperx-map" : isSmartBuyAvatar ? "smartbuy-map" : isG305 ? "g305-map" : isModelO ? "model-o-map" : isDeathAdder || isCobra ? "deathadder-map" : isDexpGsCrush ? "dexp-map x1-map" : "x1-map")+(sideButtonView ? " side-view-map" : "")}>{isX1 ? <MouseArtwork key={sideButtonView ? "side" : "top"} side={sideButtonView} selected={selectedButton} onSelect={setSelectedButton}/> : <><img className="button-map-image" key={buttonMapImage} src={buttonMapImage} alt={sideButtonView ? "Mouse side view" : "Mouse top view"}/>{mouseHotspots.filter(zone => deviceButtons.includes(zone.button) && (!sideButtonView || ["Button 4","Button 5"].includes(zone.button))).map(zone => <button className={zone.className+" "+(selectedButton === zone.button ? "selected" : "")} key={zone.button} onClick={() => setSelectedButton(zone.button)} aria-pressed={selectedButton === zone.button} aria-label={"Select "+zone.label}/>)}</>}</div>
+              <div className={"mouse-map-canvas "+(isX11SE ? "x11se-map" : isHyperXHaste2 ? "hyperx-map" : isSmartBuyAvatar ? "smartbuy-map" : isG305 ? "g305-map" : isModelO ? "model-o-map" : isDeathAdder || isCobra ? "deathadder-map" : isDexpGsCrush ? "dexp-map x1-map" : "x1-map")+(sideButtonView ? " side-view-map" : "")}>{isX1 ? <MouseArtwork key={sideButtonView ? "side" : "top"} side={sideButtonView} selected={selectedButton} onSelect={setSelectedButton}/> : <><img className="button-map-image" key={buttonMapImage} src={buttonMapImage} alt={sideButtonView ? "Mouse side view" : "Mouse top view"}/>{mouseHotspots.filter(zone => deviceButtons.includes(zone.button) && (!sideButtonView || ["Button 4","Button 5"].includes(zone.button))).map(zone => <button className={zone.className+" "+(selectedButton === zone.button ? "selected" : "")} key={zone.button} onClick={() => setSelectedButton(zone.button)} aria-pressed={selectedButton === zone.button} aria-label={"Select "+zone.label}/>)}</>}</div>
               <p className="map-instruction">Select a button on the mouse or in the list below.</p><div className="button-selector">{deviceButtons.map(button => <button className={selectedButton === button ? "selected" : ""} onClick={() => setSelectedButton(button)} aria-pressed={selectedButton === button} key={button}><b>{button.replace("Button ","M")}</b><span>{buttonLabel(button)}</span></button>)}</div>
             </div>
             {(() => { const binding = buttons[selectedButton] || { action: "Default" as ButtonAction }; return <div className="button-editor"><span className="eyebrow">BUTTON ASSIGNMENT</span><h2>{buttonLabel(selectedButton)}</h2><p className="editor-intro">{canRemap ? "A small shortcut. A little time back." : "This button keeps its native mouse action."}</p>
@@ -620,8 +642,8 @@ export default function App() {
           <button className="utility-link" onClick={() => changeTab("tester")}><SlidersHorizontal size={17}/><span>Want to check an input? Open Mouse tester.</span><ArrowRight size={16}/></button>
         </>}
         {tab === "performance" && <>
-          <section className="panel sensitivity-panel"><div className="card-heading"><span className="icon-tile"><Gauge size={21}/></span><div><h2>Your sensitivity</h2><p>{canChangeDpi ? `Applied directly to your ${dpiDeviceName}.` : isSmartBuyAvatar ? "Use the red button on the mouse to change its hardware DPI." : "Connect a supported mouse for hardware adjustment."}</p></div><span className="subtle-badge">{canChangeDpi ? "Hardware control" : isSmartBuyAvatar ? "Physical control" : "Unavailable"}</span></div>
-            {isSmartBuyAvatar ? <div className="smartbuy-dpi-guide"><span className="field-caption">BUILT-IN DPI CYCLE</span><div className="dpi-preset-row full">{[1200,1600,2400,3200].map(value => <button disabled key={value}>{value.toLocaleString()}<small>DPI</small></button>)}</div><p>Press the red DPI button to move to the next preset. The mouse handles this switch internally, so Windows cannot read which preset is currently active.</p></div> : <fieldset disabled={!canChangeDpi} className="dpi-field performance-field"><div className="dpi-value-row"><div><span className="field-caption">{isDexpGsCrush ? "MOUSE DPI" : "PROFILE DPI"}</span><DpiInput value={dpi} onApply={applyDpi} minimum={dpiMinimum} maximum={dpiMaximum}/></div><p>Higher DPI moves the pointer farther for the same hand movement. Lower DPI gives you more room for small adjustments.</p></div><div className="sensitivity-track"><input aria-label="Mouse DPI" type="range" min={dpiMinimum} max={dpiMaximum} step="50" value={dpi} onChange={e => applyDpi(Number(e.target.value))}/><div className="range-ends"><span>{dpiMinimum} DPI <small>More hand movement</small></span><span>{dpiMaximum.toLocaleString()} DPI <small>Less hand movement</small></span></div></div><span className="field-caption">START WITH A PRESET</span><div className="dpi-preset-row full">{dpiPresets.filter(value => value >= dpiMinimum && value <= dpiMaximum).map(value => <button className={dpi === value ? "selected" : ""} key={value} aria-pressed={dpi === value} onClick={() => applyDpi(value)}>{value.toLocaleString()}<small>DPI</small></button>)}</div></fieldset>}
+          <section className="panel sensitivity-panel"><div className="card-heading"><span className="icon-tile"><Gauge size={21}/></span><div><h2>Your sensitivity</h2><p>{canChangeDpi ? `Applied directly to your ${dpiDeviceName}.` : isX11SE ? "The X11SE has six built-in DPI stages, changed with its physical DPI button." : isSmartBuyAvatar ? "Use the red button on the mouse to change its hardware DPI." : "Connect a supported mouse for hardware adjustment."}</p></div><span className="subtle-badge">{canChangeDpi ? "Hardware control" : isX11SE || isSmartBuyAvatar ? "Physical control" : "Unavailable"}</span></div>
+            {isSmartBuyAvatar ? <div className="smartbuy-dpi-guide"><span className="field-caption">BUILT-IN DPI CYCLE</span><div className="dpi-preset-row full">{[1200,1600,2400,3200].map(value => <button disabled key={value}>{value.toLocaleString()}<small>DPI</small></button>)}</div><p>Press the red DPI button to move to the next preset. The mouse handles this switch internally, so Windows cannot read which preset is currently active.</p></div> : <fieldset disabled={!canChangeDpi} className="dpi-field performance-field"><div className="dpi-value-row"><div><span className="field-caption">{isX11SE ? "X11SE DPI" : isDexpGsCrush ? "MOUSE DPI" : "PROFILE DPI"}</span><DpiInput value={dpi} onApply={applyDpi} minimum={dpiMinimum} maximum={dpiMaximum}/></div><p>Higher DPI moves the pointer farther for the same hand movement. Lower DPI gives you more room for small adjustments.{isX11SE ? " X11SE values use 50-DPI steps up to 10,000 and 100-DPI steps above that." : ""}</p></div><div className="sensitivity-track"><input aria-label="Mouse DPI" type="range" min={dpiMinimum} max={dpiMaximum} step="50" value={dpi} onChange={e => applyDpi(Number(e.target.value))}/><div className="range-ends"><span>{dpiMinimum} DPI <small>More hand movement</small></span><span>{dpiMaximum.toLocaleString()} DPI <small>Less hand movement</small></span></div></div><span className="field-caption">START WITH A PRESET</span><div className="dpi-preset-row full">{(isX11SE ? [800,1600,2400,3200,5000,22000] : dpiPresets).filter(value => value >= dpiMinimum && value <= dpiMaximum).map(value => <button className={dpi === value ? "selected" : ""} key={value} aria-pressed={dpi === value} onClick={() => applyDpi(value)}>{value.toLocaleString()}<small>DPI</small></button>)}</div></fieldset>}
             <div className="save-status"><Check size={15}/>{canChangeDpi ? dpiStatus : isSmartBuyAvatar ? "Four hardware presets are available from the mouse's DPI button." : connected ? "This mouse is detected, but hardware DPI control is not available for it." : "Connect a supported mouse to change DPI."}</div>
           </section>
           <div className="insight-grid"><article className="panel"><span className="eyebrow">SMALL CHANGES HELP</span><h3>Start somewhere familiar.</h3><p>Try 800 or 1,600 DPI, then make small adjustments. The best value is the one that feels comfortable for your hand and desk space.</p></article><article className="panel"><span className="eyebrow">A NOTE ON SENSITIVITY</span><h3>Your game has a say, too.</h3><p>DPI works alongside your Windows and in-game sensitivity. Keep those settings steady while finding your preferred DPI.</p></article></div>

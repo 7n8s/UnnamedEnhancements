@@ -14,6 +14,15 @@ const X1_PRODUCT_ID: u16 = 0x5031;
 const WIRED_X1_VENDOR_ID: u16 = 0x1d57;
 const WIRED_X1_PRODUCT_IDS: [u16; 2] = [0xfa60, 0xfa65];
 const WIRED_X1_PRODUCT_ID: u16 = 0x5032;
+const X11SE_VENDOR_ID: u16 = 0x1d57;
+const X11SE_WIRED_PRODUCT_ID: u16 = 0x2125;
+const X11SE_DONGLE_PRODUCT_ID: u16 = 0xfa60;
+const X11SE_DPI_MIN: u16 = 50;
+const X11SE_DPI_MAX: u16 = 22_000;
+const X11SE_REPORT_LEN: usize = 56;
+const X11SE_CONFIG_USAGE_PAGE: u16 = 0x000b;
+const X11SE_CONFIG_USAGE: u16 = 0x0000;
+static X11SE_WRITE_LOCK: Mutex<()> = Mutex::new(());
 const DEXP_VENDOR_ID: u16 = 0x1d57;
 const DEXP_GS_CRUSH_PRODUCT_IDS: [u16; 2] = [0xa001, 0xa011];
 const DEXP_DPI_MIN: u16 = 50;
@@ -204,6 +213,10 @@ pub fn get_dpi(vid: Option<&str>, pid: Option<&str>) -> Result<Option<u16>, Stri
         return Ok(None);
     };
 
+    if vid == X11SE_VENDOR_ID && pid == X11SE_WIRED_PRODUCT_ID {
+        return read_x11se_dpi().map(Some);
+    }
+
     if vid == RAZER_VENDOR_ID && (DEATHADDER_ESSENTIAL_PRODUCT_IDS.contains(&pid) || pid == RAZER_COBRA_PRODUCT_ID) {
         return read_deathadder_dpi(pid).map(Some);
     }
@@ -219,6 +232,10 @@ pub fn set_dpi(dpi: u16, vid: Option<&str>, pid: Option<&str>) -> Result<(), Str
         }
     }
 
+    if let (Some(X11SE_VENDOR_ID), Some(X11SE_WIRED_PRODUCT_ID)) = target {
+        return set_x11se_dpi(dpi);
+    }
+
     if let (Some(DEXP_VENDOR_ID), Some(product_id)) = target {
         if DEXP_GS_CRUSH_PRODUCT_IDS.contains(&product_id) {
             return set_dexp_gs_crush_dpi(product_id, dpi);
@@ -226,6 +243,140 @@ pub fn set_dpi(dpi: u16, vid: Option<&str>, pid: Option<&str>) -> Result<(), Str
     }
 
     set_x1_dpi(dpi)
+}
+
+
+fn x11se_config_path(api: &HidApi) -> Result<std::ffi::CString, String> {
+    api.device_list()
+        .find(|device| {
+            device.vendor_id() == X11SE_VENDOR_ID
+                && device.product_id() == X11SE_WIRED_PRODUCT_ID
+                && device.usage_page() == X11SE_CONFIG_USAGE_PAGE
+                && device.usage() == X11SE_CONFIG_USAGE
+        })
+        .map(|device| device.path().to_owned())
+        .ok_or_else(|| "The X11SE configuration interface was not found. Connect the mouse using its USB-C cable (not Bluetooth) and try again.".to_string())
+}
+
+fn x11se_read_sensor_report(device: &hidapi::HidDevice) -> Result<[u8; X11SE_REPORT_LEN], String> {
+    // Family-B read-back handshake: request report 0x04, acknowledge via 0xA0,
+    // then fetch the 56-byte sensor/DPI block.
+    let request = [0xA0, 0x04, 0x38, 0x00, 0x01, 0x00, 0x00, 0x00];
+    device.send_feature_report(&request)
+        .map_err(|error| format!("Could not request X11SE settings: {error}"))?;
+    thread::sleep(Duration::from_millis(120));
+
+    let mut ack = [0xA0_u8; 8];
+    let ack_len = device.get_feature_report(&mut ack)
+        .map_err(|error| format!("Could not read the X11SE settings acknowledgement: {error}"))?;
+    if ack_len < 2 || ack[1] != 1 {
+        return Err("The X11SE did not acknowledge the settings read. Reconnect it by USB-C and close its vendor driver.".to_string());
+    }
+
+    let mut response = [0x04_u8; X11SE_REPORT_LEN];
+    let length = device.get_feature_report(&mut response)
+        .map_err(|error| format!("Could not read the X11SE DPI profile: {error}"))?;
+    if length < X11SE_REPORT_LEN || response[0] != 0x04 || response[1] != 0x38 {
+        return Err(format!("The X11SE returned an incomplete DPI profile ({length} bytes)."));
+    }
+    Ok(response)
+}
+
+fn x11se_dpi_units(dpi: u16) -> Result<u16, String> {
+    if !(X11SE_DPI_MIN..=X11SE_DPI_MAX).contains(&dpi) {
+        return Err(format!("X11SE DPI must be between {X11SE_DPI_MIN} and {X11SE_DPI_MAX}."));
+    }
+    if dpi <= 10_000 {
+        if dpi % 50 != 0 { return Err("X11SE DPI must use 50-DPI steps up to 10,000 DPI.".to_string()); }
+        Ok(dpi / 50)
+    } else {
+        if dpi % 100 != 0 { return Err("X11SE DPI must use 100-DPI steps above 10,000 DPI.".to_string()); }
+        Ok(100 + dpi / 100)
+    }
+}
+
+fn x11se_sensor_code(units: u16) -> Result<u8, String> {
+    if (1..=200).contains(&units) {
+        if units == 6 { return Ok(6); }
+        let dpi = units * 50;
+        return Ok((((2 * u32::from(dpi) + 84) / 85) - 1) as u8);
+    }
+    if (201..=300).contains(&units) {
+        let dpi = (units - 100) * 100;
+        return Ok((((u32::from(dpi) + 84) / 85) - 1) as u8);
+    }
+    const HIGH_CODES: [u8; 20] = [
+        235, 118, 118, 119, 119, 121, 121, 122, 122, 123,
+        123, 124, 124, 125, 125, 127, 127, 128, 128, 129,
+    ];
+    if (301..=320).contains(&units) {
+        return Ok(HIGH_CODES[(units - 301) as usize]);
+    }
+    Err("The requested X11SE DPI step is not supported by the verified sensor table.".to_string())
+}
+
+fn x11se_checksum(report: &mut [u8; X11SE_REPORT_LEN]) {
+    let checksum = report[3..=49].iter()
+        .fold(0_u16, |sum, byte| sum.wrapping_add(u16::from(*byte)))
+        .to_be_bytes();
+    report[50..52].copy_from_slice(&checksum);
+}
+
+fn x11se_decode_stage(report: &[u8; X11SE_REPORT_LEN], stage: usize) -> Option<u16> {
+    let units = (1..=320).find(|units| {
+        let code = x11se_sensor_code(*units).ok();
+        let high_range = *units >= 221;
+        let half_step = (201..=220).contains(units) || *units >= 301;
+        code == Some(report[8 + stage])
+            && report[16 + stage] == u8::from(half_step)
+            && ((report[6] >> stage) & 1) == u8::from(high_range)
+    })?;
+    Some(if units <= 200 { units * 50 } else { (units - 100) * 100 })
+}
+
+fn read_x11se_dpi() -> Result<u16, String> {
+    let api = HidApi::new().map_err(|error| format!("Could not initialize HID: {error}"))?;
+    let path = x11se_config_path(&api)?;
+    let device = api.open_path(&path)
+        .map_err(|error| format!("Could not open the X11SE configuration interface: {error}. Close the official Attack Shark driver and reconnect the mouse."))?;
+    let report = x11se_read_sensor_report(&device)?;
+    let active_stage = report[24].saturating_sub(1) as usize;
+    if active_stage >= 8 || (report[5] & (1 << active_stage)) == 0 {
+        return Err("The X11SE returned an invalid active DPI stage.".to_string());
+    }
+    x11se_decode_stage(&report, active_stage)
+        .ok_or_else(|| "The X11SE returned a DPI encoding that this build cannot decode safely.".to_string())
+}
+
+fn set_x11se_dpi(dpi: u16) -> Result<(), String> {
+    let units = x11se_dpi_units(dpi)?;
+    let code = x11se_sensor_code(units)?;
+    let _write_guard = X11SE_WRITE_LOCK.lock()
+        .map_err(|_| "The X11SE DPI writer could not be locked. Restart the app and try again.".to_string())?;
+    let api = HidApi::new().map_err(|error| format!("Could not initialize HID: {error}"))?;
+    let path = x11se_config_path(&api)?;
+    let device = api.open_path(&path)
+        .map_err(|error| format!("Could not open the X11SE configuration interface: {error}. Close the official Attack Shark driver and reconnect the mouse."))?;
+
+    // Preserve all other stage values, colours and sensor flags from the device.
+    let mut report = x11se_read_sensor_report(&device)?;
+    report[5] |= 0x01; // stage 1 enabled
+    if units >= 221 { report[6] |= 0x01; } else { report[6] &= !0x01; }
+    report[7] &= !0x01; // X11SE's documented range does not use the >340 flag
+    report[8] = code;
+    report[16] = u8::from((201..=220).contains(&units) || units >= 301);
+    report[24] = 1; // select stage 1
+    x11se_checksum(&mut report);
+
+    device.send_feature_report(&report)
+        .map_err(|error| format!("Could not apply the X11SE DPI profile: {error}"))?;
+    thread::sleep(Duration::from_millis(150));
+
+    let verified = x11se_read_sensor_report(&device)?;
+    if x11se_decode_stage(&verified, 0) != Some(dpi) || verified[24] != 1 {
+        return Err("The X11SE did not confirm the requested DPI value. Its profile was not reported back as expected.".to_string());
+    }
+    Ok(())
 }
 
 fn set_dexp_gs_crush_dpi(product_id: u16, dpi: u16) -> Result<(), String> {
